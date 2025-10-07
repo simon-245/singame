@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>🃏 Minimax Card Game + Firebase</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; margin: 36px; }
+    #cards { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:12px 0; }
+    .card { width:60px; height:80px; background:#8ef; display:flex; align-items:center; justify-content:center; border-radius:8px; font-size:20px; }
+    button { padding:8px 12px; font-size:14px; margin:6px; }
+    #status { margin-top:12px; }
+  </style>
+</head>
+<body>
+  <h1>🃏 Minimax Card Game</h1>
+
+  <div>
+    <strong>Your:</strong> <span id="playerScore">0</span>
+    &nbsp;|&nbsp;
+    <strong>AI:</strong> <span id="aiScore">0</span>
+    &nbsp;|&nbsp;
+    <strong>Best margin:</strong> <span id="bestMargin">-</span>
+  </div>
+
+  <div>
+    <button id="newGame">🔁 New Game</button>
+    <button id="randomizeSize">🔀 Random Size</button>
+    <label>Deck size:
+      <input id="deckSize" type="number" min="2" max="12" value="6" style="width:56px"/>
+    </label>
+  </div>
+
+  <div id="cards"></div>
+  <div id="status"></div>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js"></script>
+
+  <script>
+  // ✅ Your Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyBronxZtYRbCV3bavuZcY9gawlgK51UuHU",
+    authDomain: "sug110-1fe5a.firebaseapp.com",
+    projectId: "sug110-1fe5a",
+    storageBucket: "sug110-1fe5a.firebasestorage.app",
+    messagingSenderId: "1088193404325",
+    appId: "1:1088193404325:web:64a8db79e411d198119c4c",
+    measurementId: "G-6HYQ04JVLS"
+  };
+
+  // ✅ Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  let uid = null;
+  let bestMargin = null;
+
+  // ✅ Sign in anonymously
+  auth.signInAnonymously()
+    .then(() => {
+      uid = auth.currentUser.uid;
+      console.log("Signed in:", uid);
+      loadBest();
+    })
+    .catch(err => showStatus("Auth error: " + err.message, true));
+
+  // ✅ Load best score
+  async function loadBest() {
+    try {
+      const ref = db.collection("players").doc(uid);
+      const snap = await ref.get();
+      if (snap.exists && typeof snap.data().bestMargin === 'number') {
+        bestMargin = snap.data().bestMargin;
+        document.getElementById("bestMargin").innerText = bestMargin;
+      }
+    } catch (e) {
+      showStatus("⚠️ Load failed: " + e.message, true);
+    }
+  }
+
+  // 🎮 Game Logic
+  const cardsEl = document.getElementById('cards');
+  const playerScoreEl = document.getElementById('playerScore');
+  const aiScoreEl = document.getElementById('aiScore');
+  const statusEl = document.getElementById('status');
+  const bestMarginEl = document.getElementById('bestMargin');
+
+  let cards = [];
+  let playerScore = 0, aiScore = 0;
+
+  function randomDeck(size = 6, min = 1, max = 9) {
+    const arr = [];
+    for (let i=0; i<size; i++) arr.push(Math.floor(Math.random()*(max-min+1))+min);
+    return arr;
+  }
+
+  function render() {
+    cardsEl.innerHTML = '';
+    cards.forEach((v,i) => {
+      const d = document.createElement('div');
+      d.className = 'card';
+      d.textContent = v;
+      if (i === 0 || i === cards.length-1) {
+        d.style.cursor = 'pointer';
+        d.onclick = () => playerMove(i);
+      } else {
+        d.style.opacity = 0.45;
+      }
+      cardsEl.appendChild(d);
+    });
+    playerScoreEl.innerText = playerScore;
+    aiScoreEl.innerText = aiScore;
+  }
+
+  function isGameOver() { return cards.length === 0; }
+
+  function playerMove(index) {
+    if (isGameOver()) return;
+    playerScore += cards[index];
+    cards.splice(index, 1);
+    render();
+    if (isGameOver()) return endGame();
+    setTimeout(aiMove, 300);
+  }
+
+  function aiMove() {
+    if (isGameOver()) return;
+    const move = bestMove(cards);
+    aiScore += cards[move];
+    showStatus(`🤖 AI takes ${cards[move]}`);
+    cards.splice(move,1);
+    render();
+    if (isGameOver()) endGame();
+  }
+
+  function endGame() {
+    const margin = playerScore - aiScore;
+    if (playerScore > aiScore) showStatus(`🎉 You win! ${playerScore}-${aiScore} (margin ${margin})`);
+    else if (playerScore < aiScore) showStatus(`💀 AI wins! ${aiScore}-${playerScore} (margin ${margin})`);
+    else showStatus(`🤝 Draw ${playerScore}-${aiScore}`);
+    if (playerScore > aiScore) saveBestIfImproved(margin);
+  }
+
+  // 🧠 Minimax logic
+  function minimax(arr, isMax) {
+    if (arr.length === 0) return 0;
+    if (isMax) {
+      const left = arr[0] + minimax(arr.slice(1), false);
+      const right = arr[arr.length-1] + minimax(arr.slice(0,-1), false);
+      return Math.max(left, right);
+    } else {
+      const left = minimax(arr.slice(1), true);
+      const right = minimax(arr.slice(0,-1), true);
+      return Math.min(left, right);
+    }
+  }
+
+  function bestMove(arr) {
+    if (arr.length === 0) return -1;
+    const leftScore = arr[0] + minimax(arr.slice(1), false);
+    const rightScore = arr[arr.length-1] + minimax(arr.slice(0,-1), false);
+    return leftScore >= rightScore ? 0 : arr.length-1;
+  }
+
+  // 🧩 Save best margin if improved
+  async function saveBestIfImproved(newMargin) {
+    try {
+      const ref = db.collection("players").doc(uid);
+      await db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        const current = snap.exists ? (snap.data().bestMargin ?? -Infinity) : -Infinity;
+        if (newMargin > current) {
+          tx.set(ref, {
+            bestMargin: newMargin,
+            lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+          bestMargin = newMargin;
+          bestMarginEl.innerText = newMargin;
+          showStatus("🏆 New best margin saved!");
+        } else {
+          showStatus("Not a new best margin.");
+        }
+      });
+    } catch (e) {
+      showStatus("⚠️ Save failed: " + e.message, true);
+    }
+  }
+
+  // 🎮 Setup new game
+  function newGame(size = 6) {
+    cards = randomDeck(size);
+    playerScore = 0;
+    aiScore = 0;
+    showStatus("Pick left or right card.");
+    render();
+  }
+
+  document.getElementById('newGame').addEventListener('click', () => {
+    const s = parseInt(document.getElementById('deckSize').value, 10) || 6;
+    newGame(Math.min(Math.max(s, 2), 12));
+  });
+
+  document.getElementById('randomizeSize').addEventListener('click', () => {
+    const s = Math.floor(Math.random()*11)+2;
+    document.getElementById('deckSize').value = s;
+    newGame(s);
+  });
+
+  function showStatus(msg, isError=false) {
+    statusEl.innerText = msg;
+    statusEl.style.color = isError ? 'crimson' : '';
+  }
+
+  newGame(6);
+  </script>
+</body>
+</html>
