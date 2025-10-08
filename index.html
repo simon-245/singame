@@ -78,7 +78,7 @@
         document.getElementById("bestMargin").innerText = bestMargin;
       }
     } catch (e) {
-      showStatus(⚠️ Load failed: " + e.message, true);
+      showStatus("⚠️ Load failed: " + e.message, true);
     }
   }
 
@@ -91,8 +91,8 @@
 
   let cards = [];
   let playerScore = 0, aiScore = 0;
-  let isPlayerTurn = true;  // tracks whose turn
-  let firstMoveDone = false; // tracks if first move was made
+  let isPlayerTurn = true;    // true if player’s turn
+  let isFirstAIMove = false;  // true if AI has to make a random first move
 
   function randomDeck(size = 6, min = 1, max = 9) {
     const arr = [];
@@ -130,7 +130,6 @@
     if (isGameOver()) return endGame();
 
     isPlayerTurn = false;
-    firstMoveDone = true;
     setTimeout(aiMove, 300);
   }
 
@@ -138,17 +137,16 @@
     if (isGameOver() || isPlayerTurn) return;
 
     let move;
-    if (!firstMoveDone) {
-      // Random first move for whoever starts
-      move = Math.random() < 0.5 ? 0 : cards.length-1;
-      firstMoveDone = true;
+    if (isFirstAIMove) {
+      move = Math.random() < 0.5 ? 0 : cards.length - 1; // random first move
+      isFirstAIMove = false;
     } else {
       move = bestMove(cards); // minimax
     }
 
     aiScore += cards[move];
     showStatus(`🤖 AI takes ${cards[move]}`);
-    cards.splice(move,1);
+    cards.splice(move, 1);
     render();
 
     if (isGameOver()) return endGame();
@@ -214,15 +212,15 @@
     cards = randomDeck(size);
     playerScore = 0;
     aiScore = 0;
-    firstMoveDone = false;
 
-    // Randomly pick starting player
+    // Random starting player
     isPlayerTurn = Math.random() < 0.5;
+    isFirstAIMove = !isPlayerTurn; // AI first move random if it starts
+
     showStatus(isPlayerTurn ? "You start! Pick left or right card." : "AI starts!");
     render();
 
-    // If AI starts, move after a short delay
-    if (!isPlayerTurn) setTimeout(aiMove, 500);
+    if (!isPlayerTurn) setTimeout(aiMove, 500); // AI moves first
   }
 
   document.getElementById('newGame').addEventListener('click', () => {
