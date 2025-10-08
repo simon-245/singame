@@ -40,7 +40,7 @@
   <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore-compat.js"></script>
 
   <script>
-  // ✅ Your Firebase configuration
+  // Firebase configuration
   const firebaseConfig = {
     apiKey: "AIzaSyBronxZtYRbCV3bavuZcY9gawlgK51UuHU",
     authDomain: "sug110-1fe5a.firebaseapp.com",
@@ -51,7 +51,7 @@
     measurementId: "G-6HYQ04JVLS"
   };
 
-  // ✅ Initialize Firebase
+  // Initialize Firebase
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth();
   const db = firebase.firestore();
@@ -59,7 +59,7 @@
   let uid = null;
   let bestMargin = null;
 
-  // ✅ Sign in anonymously
+  // Sign in anonymously
   auth.signInAnonymously()
     .then(() => {
       uid = auth.currentUser.uid;
@@ -68,7 +68,7 @@
     })
     .catch(err => showStatus("Auth error: " + err.message, true));
 
-  // ✅ Load best score
+  // Load best score
   async function loadBest() {
     try {
       const ref = db.collection("players").doc(uid);
@@ -78,11 +78,11 @@
         document.getElementById("bestMargin").innerText = bestMargin;
       }
     } catch (e) {
-      showStatus("⚠️ Load failed: " + e.message, true);
+      showStatus(⚠️ Load failed: " + e.message, true);
     }
   }
 
-  // 🎮 Game Logic
+  // Game Logic
   const cardsEl = document.getElementById('cards');
   const playerScoreEl = document.getElementById('playerScore');
   const aiScoreEl = document.getElementById('aiScore');
@@ -91,6 +91,8 @@
 
   let cards = [];
   let playerScore = 0, aiScore = 0;
+  let isPlayerTurn = true;  // tracks whose turn
+  let firstMoveDone = false; // tracks if first move was made
 
   function randomDeck(size = 6, min = 1, max = 9) {
     const arr = [];
@@ -119,22 +121,39 @@
   function isGameOver() { return cards.length === 0; }
 
   function playerMove(index) {
-    if (isGameOver()) return;
+    if (isGameOver() || !isPlayerTurn) return;
+
     playerScore += cards[index];
     cards.splice(index, 1);
     render();
+
     if (isGameOver()) return endGame();
+
+    isPlayerTurn = false;
+    firstMoveDone = true;
     setTimeout(aiMove, 300);
   }
 
   function aiMove() {
-    if (isGameOver()) return;
-    const move = bestMove(cards);
+    if (isGameOver() || isPlayerTurn) return;
+
+    let move;
+    if (!firstMoveDone) {
+      // Random first move for whoever starts
+      move = Math.random() < 0.5 ? 0 : cards.length-1;
+      firstMoveDone = true;
+    } else {
+      move = bestMove(cards); // minimax
+    }
+
     aiScore += cards[move];
     showStatus(`🤖 AI takes ${cards[move]}`);
     cards.splice(move,1);
     render();
-    if (isGameOver()) endGame();
+
+    if (isGameOver()) return endGame();
+
+    isPlayerTurn = true; // back to player
   }
 
   function endGame() {
@@ -145,7 +164,7 @@
     if (playerScore > aiScore) saveBestIfImproved(margin);
   }
 
-  // 🧠 Minimax logic
+  // Minimax logic
   function minimax(arr, isMax) {
     if (arr.length === 0) return 0;
     if (isMax) {
@@ -166,7 +185,7 @@
     return leftScore >= rightScore ? 0 : arr.length-1;
   }
 
-  // 🧩 Save best margin if improved
+  // Save best margin
   async function saveBestIfImproved(newMargin) {
     try {
       const ref = db.collection("players").doc(uid);
@@ -190,13 +209,20 @@
     }
   }
 
-  // 🎮 Setup new game
+  // New game setup
   function newGame(size = 6) {
     cards = randomDeck(size);
     playerScore = 0;
     aiScore = 0;
-    showStatus("Pick left or right card.");
+    firstMoveDone = false;
+
+    // Randomly pick starting player
+    isPlayerTurn = Math.random() < 0.5;
+    showStatus(isPlayerTurn ? "You start! Pick left or right card." : "AI starts!");
     render();
+
+    // If AI starts, move after a short delay
+    if (!isPlayerTurn) setTimeout(aiMove, 500);
   }
 
   document.getElementById('newGame').addEventListener('click', () => {
